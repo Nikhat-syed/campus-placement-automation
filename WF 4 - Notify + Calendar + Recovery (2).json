@@ -1,0 +1,1505 @@
+{
+  "name": "WF 4 - Notify + Calendar + Recovery",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "job_id"
+            },
+            {
+              "name": "decision"
+            },
+            {
+              "name": "tpo_reason"
+            }
+          ]
+        }
+      },
+      "id": "c0f50563-cf6d-498e-9d07-e9b90032e4fe",
+      "name": "Receive Decision from WF3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Drive_ID",
+              "lookupValue": "={{ $json.job_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "967a7427-de7a-47e0-839d-a89270a0cf5b",
+      "name": "Get Job",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        272,
+        128
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Shortlist"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Drive_ID",
+              "lookupValue": "={{ $('Receive Decision from WF3').first().json.job_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2d19b623-95df-439b-8472-a88cb987653a",
+      "name": "Get Applications for Job",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        128
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const trig = $('Receive Decision from WF3').first().json;\nconst job = $('Get Job').first().json;\nconst decision = String(trig.decision || '').trim();\nconst out = [];\n$input.all().map((i) => i.json).filter((r) => r && r.Gmail && r.Student_ID).forEach((r) => {\n  const status = String(r.Mail_status || '').trim();\n  if (status.toLowerCase() === 'sent') return;\n  const sl = String(r.Result || '').trim().toLowerCase();\n  let outcome = '';\n  let reason = '';\n  let approval = 'N/A';\n  if (sl !== 'shortlisted') return; // not-shortlisted students see their status in the sheet, no email\n  if (decision === 'Approved') { outcome = 'Approved'; approval = 'Approved'; }\n  else if (decision === 'Rejected') { outcome = 'Rejected by TPO'; reason = String(trig.tpo_reason || ''); approval = 'Rejected'; }\n  else return;\n  out.push({ json: {\n    source: 'main', decision, job_announced: String(job.Status || '').trim().toLowerCase() === 'announced' ? 'Yes' : '',\n    job_id: trig.job_id, company: job.Company, role: job.Role, jd_link: job.Application_Link, apply_link: job.Application_Link, deadline: job.Deadline,\n    student_id: r.Student_ID, student_name: r.Student_Name, student_email: r.Gmail, mail_status: status || 'Pending', outcome, reason, approval_status: approval,\n  } });\n});\nreturn out;\n"
+      },
+      "id": "129b3902-93b7-4090-9b13-6b59b2c79e3e",
+      "name": "Add Outcome by Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b8ec9f93-6db4-47ad-ac34-60d32219a429",
+      "name": "Recipients Ready",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        800,
+        832
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "32a9e969-2e34-44c0-bce9-ff4375d9e68e",
+      "name": "Run Once After Loop",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c0",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.source }}"
+            },
+            {
+              "id": "c1",
+              "name": "decision",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.decision }}"
+            },
+            {
+              "id": "c2",
+              "name": "job_announced",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.job_announced }}"
+            },
+            {
+              "id": "c3",
+              "name": "job_id",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.job_id }}"
+            },
+            {
+              "id": "c4",
+              "name": "company",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.company }}"
+            },
+            {
+              "id": "c5",
+              "name": "role",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.role }}"
+            },
+            {
+              "id": "c6",
+              "name": "jd_link",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.jd_link }}"
+            },
+            {
+              "id": "c7",
+              "name": "apply_link",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.apply_link }}"
+            },
+            {
+              "id": "c8",
+              "name": "deadline",
+              "type": "string",
+              "value": "={{ $('Recipients Ready').first().json.deadline }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5d0859cf-596a-416f-a3ea-7257b5a73b2e",
+      "name": "Announcement Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1472,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.source }}",
+              "rightValue": "main",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "Approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.job_announced }}",
+              "rightValue": "Yes",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "09e1e195-2188-460c-9cc4-96c2b1f1b8a6",
+      "name": "Approved and Not Yet Announced?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1696,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=New drive: {{ $json.company }} - {{ $json.role }}\nJD: {{ $json.jd_link }}\nApply: {{ $json.apply_link }}\nDeadline: {{ $json.deadline }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a1b1f3c7-3875-4223-a62c-aed1911ed444",
+      "name": "Post to Placements Channel",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        224
+      ],
+      "webhookId": "b372a126-801a-48a5-a40f-0da18da1b5f3",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID",
+          "mode": "list",
+          "cachedResultName": "YOUR_CALENDAR_ID"
+        },
+        "start": "={{ new Date($('Announcement Context').item.json.deadline).toISOString() }}",
+        "end": "={{ new Date(new Date($('Announcement Context').item.json.deadline).getTime() + 86400000).toISOString() }}",
+        "additionalFields": {
+          "allday": "yes",
+          "summary": "=Apply: {{ $('Announcement Context').item.json.company }} - {{ $('Announcement Context').item.json.role }}"
+        }
+      },
+      "id": "3cd1457a-349e-4680-9e92-89e0368baae3",
+      "name": "Create Deadline Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        2144,
+        224
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_CALENDAR_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Announcement Context').item.json.job_id }}",
+            "Status": "Announced"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7f28e900-663f-42bc-8ce2-2059b1a4edf8",
+      "name": "Mark Job Announced",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2432,
+        224
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "kCBxIQxmpK1cpKJ6",
+          "cachedResultName": "WF5 - Reminders and Closing."
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ddaf9c4a-0f10-4da5-8f82-affa2ae08c89",
+      "name": "Run Workflow 5",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2720,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "q5fwFo4T7cLlzhPP",
+          "cachedResultName": "WF 6 - Reports + Alerts"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2b7820d6-da3e-4d95-bb66-7fa7c2c47fd3",
+      "name": "Run Workflow 6",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2944,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Announcement step failed for job_id: {{ $('Announcement Context').item.json.job_id }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cf3eeef0-8a8d-4236-986a-a2e44cfcd396",
+      "name": "Alert Admin on Announce Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2720,
+        224
+      ],
+      "webhookId": "24e3e3ce-4bad-49a5-a48a-c694469ec136",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Announcement failed for job_id {{ $('Announcement Context').item.json.job_id }}"
+      },
+      "id": "6e009e1d-5026-4903-9546-771e7fc1b8f2",
+      "name": "Stop and Error (Announce)",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2944,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "l1",
+              "name": "applied_link_base",
+              "type": "string",
+              "value": "https://docs.google.com/forms/d/e/YOUR_GOOGLE_FORM_ID/viewform?usp=pp_url&entry.YOUR_JOB_ID_ENTRY=JOBID&entry.YOUR_EMAIL_ENTRY=STUDENTEMAIL"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a60ab3b4-a76f-4b8b-a467-dde94210351c",
+      "name": "Link Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.mail_status }}",
+              "rightValue": "Sending",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9933fa40-4442-4e06-9862-522b0f9f9f47",
+      "name": "Row Was Left Sending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1472,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 1,
+        "filters": {
+          "q": "=in:sent to:{{ $('Link Settings').item.json.student_email }} \"{{ $('Link Settings').item.json.job_id }}\"",
+          "readStatus": "both"
+        }
+      },
+      "id": "5ee291a5-814e-4642-9c59-498db349878c",
+      "name": "Search Gmail Sent Mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1696,
+        752
+      ],
+      "webhookId": "96b7bcac-e212-4e17-a2c9-edfaedbf7e42",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "YOUR_GMAIL_ACCOUNT"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id || \"\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5f30c6f1-f4ae-48ec-a726-6c61cb2d9c7f",
+      "name": "Already Sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1920,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Shortlist"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID",
+            "Student_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Link Settings').item.json.job_id }}",
+            "Student_ID": "={{ $('Link Settings').item.json.student_id }}",
+            "Mail_status": "Sent",
+            "Sent_At": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student_ID",
+              "displayName": "Student_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mail_status",
+              "displayName": "Mail_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sent_At",
+              "displayName": "Sent_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1d0a599-5811-438f-906c-053d57e4b8ab",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3168,
+        448
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "id": "c0727101-2e85-4477-bf7c-e2938b14f205",
+      "name": "Wait 2 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        3392,
+        544
+      ],
+      "webhookId": "4dd66a1c-a739-4b22-94d0-8d53471dce75"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "debb415e-50cf-4658-bc19-400b46916942",
+      "name": "Loop Over Students",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1024,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Placement mail failure. job_id: {{ $('Link Settings').item.json.job_id }}, student_email: {{ $('Link Settings').item.json.student_email }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7424cbaf-09ac-4f17-ab5d-5b82bba216f5",
+      "name": "Alert Admin on Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3392,
+        880
+      ],
+      "webhookId": "cf767314-5761-4568-95ee-5c8037f1e351",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Mail pipeline failed for job_id {{ $('Link Settings').item.json.job_id }}, student_email {{ $('Link Settings').item.json.student_email }}"
+      },
+      "id": "590dfdff-0099-4158-adee-5ae9cd557b07",
+      "name": "Stop and Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3616,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Shortlist"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID",
+            "Student_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Link Settings').item.json.job_id }}",
+            "Student_ID": "={{ $('Link Settings').item.json.student_id }}",
+            "Mail_status": "Sending",
+            "Outcome": "={{ $('Link Settings').item.json.outcome }}",
+            "Outcome_reason": "={{ $('Link Settings').item.json.reason }}",
+            "Approval_Status": "={{ $('Link Settings').item.json.approval_status }}"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student_ID",
+              "displayName": "Student_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mail_status",
+              "displayName": "Mail_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outcome",
+              "displayName": "Outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outcome_reason",
+              "displayName": "Outcome_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Approval_Status",
+              "displayName": "Approval_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "285b0c64-d8c7-4495-b726-5613b637d462",
+      "name": "Mark Sending",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2144,
+        816
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a short, polite email to a student.\nFacts (use ONLY these; do not invent dates, reasons, names or details):\n- student_name: {{ $('Link Settings').item.json.student_name }}\n- company: {{ $('Link Settings').item.json.company }}\n- role: {{ $('Link Settings').item.json.role }}\n- outcome: {{ $('Link Settings').item.json.outcome }}\n- reason: {{ $('Link Settings').item.json.reason || \"(none)\" }}\nIf a reason is given, restate it politely in your own words without adding anything. Do not include links; they are added separately. Return ONLY JSON: {\"subject\": \"...\", \"body\": \"...\"} where body is plain text.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You only reword the supplied facts into a courteous email for a college Training & Placement Office. Never add facts."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "f465ac03-08a7-4e6c-8e0b-2b5fe37d39ca",
+      "name": "Write Email with LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2368,
+        784
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "ea8e00be-4d09-471c-b57a-2f0ebe35dbff",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2448,
+        1008
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "YOUR_GEMINI_CREDENTIAL",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const it = $('Link Settings').item.json;\nconst raw = String($json.text || '');\nconst s = raw.indexOf('{');\nconst e = raw.lastIndexOf('}');\nif (s < 0 || e < 0) throw new Error('LLM returned no JSON');\nconst parsed = JSON.parse(raw.slice(s, e + 1));\nif (!parsed.subject || !parsed.body) throw new Error('LLM JSON missing subject/body');\nconst esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet html = '<p>' + esc(parsed.body).replace(/\\n\\n/g, '</p><p>').replace(/\\n/g, '<br>') + '</p>';\nif (it.outcome === 'Approved') {\n  const base = String(it.applied_link_base || '');\n  const applied = (base.indexOf('JOBID') >= 0 || base.indexOf('STUDENTEMAIL') >= 0)\n    ? base.split('JOBID').join(encodeURIComponent(it.job_id)).split('STUDENTEMAIL').join(encodeURIComponent(it.student_email))\n    : base + (base.indexOf('?') >= 0 ? '&' : '?') + 'job_id=' + encodeURIComponent(it.job_id) + '&email=' + encodeURIComponent(it.student_email);\n  html += '<p>Job description: <a href=\"' + esc(it.jd_link) + '\">' + esc(it.jd_link) + '</a><br>Apply here: <a href=\"' + esc(it.apply_link) + '\">' + esc(it.apply_link) + '</a><br>After applying, please confirm: <a href=\"' + esc(applied) + '\">I have applied</a></p>';\n}\nhtml += '<p style=\"color:#888;font-size:12px\">Ref: ' + esc(it.job_id) + '</p>';\nreturn { subject: String(parsed.subject), html };\n"
+      },
+      "id": "c12b5c6c-4127-427f-82d0-fadad8b4ddf8",
+      "name": "Compose Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        704
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Link Settings').item.json.student_email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f837b6f8-825f-4d17-825f-fa9a94a38a8d",
+      "name": "Send Email via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2944,
+        640
+      ],
+      "webhookId": "6f5f2bf8-1491-4ad5-886c-27bd81f12170",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "YOUR_GMAIL_ACCOUNT"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "1041a439-e1ac-4c1a-8a60-028934497322",
+      "name": "Recovery Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Shortlist"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Mail_status",
+              "lookupValue": "Sending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4dd52611-d117-4249-b8f2-15e5fba1be1d",
+      "name": "Get Unfinished Applications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        272,
+        320
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "options": {}
+      },
+      "id": "e40d9125-2bb8-428c-9d2e-e27e6bfa553a",
+      "name": "Get All Jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        320
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobById = {};\n$input.all().map((i) => i.json).forEach((j) => { if (j && j.Drive_ID !== undefined) jobById[String(j.Drive_ID)] = j; });\nconst out = [];\n$('Get Unfinished Applications').all().map((i) => i.json).filter((r) => r && r.Gmail && r.Student_ID).forEach((r) => {\n  const status = String(r.Mail_status || '').trim();\n  if (status.toLowerCase() === 'sent') return;\n  const outcome = String(r.Outcome || '');\n  const reason = String(r.Outcome_reason || '');\n  if (!outcome) return; // decision unknown for this row: leave it for the main path / manual review\n  const j = jobById[String(r.Drive_ID)] || {};\n  out.push({ json: {\n    source: 'recovery', decision: '', job_announced: String(j.Status || '').trim().toLowerCase() === 'announced' ? 'Yes' : '',\n    job_id: r.Drive_ID, company: j.Company, role: j.Role, jd_link: j.Application_Link, apply_link: j.Application_Link, deadline: j.Deadline,\n    student_id: r.Student_ID, student_name: r.Student_Name, student_email: r.Gmail, mail_status: status, outcome, reason,\n    approval_status: String(r.Approval_Status || 'N/A'),\n  } });\n});\nreturn out;\n"
+      },
+      "id": "fdca4b8c-c596-44fa-b19f-38569d7832bc",
+      "name": "Prepare Recovery Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        320
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Decision from WF3": {
+      "main": [
+        [
+          {
+            "node": "Get Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Job": {
+      "main": [
+        [
+          {
+            "node": "Get Applications for Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Applications for Job": {
+      "main": [
+        [
+          {
+            "node": "Add Outcome by Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Outcome by Rules": {
+      "main": [
+        [
+          {
+            "node": "Recipients Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recipients Ready": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Once After Loop": {
+      "main": [
+        [
+          {
+            "node": "Announcement Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Announcement Context": {
+      "main": [
+        [
+          {
+            "node": "Approved and Not Yet Announced?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved and Not Yet Announced?": {
+      "main": [
+        [
+          {
+            "node": "Post to Placements Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Placements Channel": {
+      "main": [
+        [
+          {
+            "node": "Create Deadline Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Deadline Event": {
+      "main": [
+        [
+          {
+            "node": "Mark Job Announced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Job Announced": {
+      "main": [
+        [
+          {
+            "node": "Run Workflow 5",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Run Workflow 6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Announce Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Admin on Announce Failure": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error (Announce)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link Settings": {
+      "main": [
+        [
+          {
+            "node": "Row Was Left Sending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row Was Left Sending?": {
+      "main": [
+        [
+          {
+            "node": "Search Gmail Sent Mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Gmail Sent Mail": {
+      "main": [
+        [
+          {
+            "node": "Already Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Sent?": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Sent": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Students": {
+      "main": [
+        [
+          {
+            "node": "Run Once After Loop",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Link Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Admin on Failure": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Sending": {
+      "main": [
+        [
+          {
+            "node": "Write Email with LLM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Email with LLM": {
+      "main": [
+        [
+          {
+            "node": "Compose Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Email with LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email via Gmail": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Admin on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Unfinished Applications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Unfinished Applications": {
+      "main": [
+        [
+          {
+            "node": "Get All Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Jobs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Recovery Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Recovery Items": {
+      "main": [
+        [
+          {
+            "node": "Recipients Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "11b87760-5ea0-47ce-be46-4fbdf5bf3bbd",
+  "meta": {
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [
+    {
+      "id": "d7753ab8-fda0-4402-b45f-310a43106bda",
+      "name": "Main path rows",
+      "nodeIds": [
+        "967a7427-de7a-47e0-839d-a89270a0cf5b",
+        "2d19b623-95df-439b-8472-a88cb987653a",
+        "129b3902-93b7-4090-9b13-6b59b2c79e3e"
+      ],
+      "description": "Receives the TPO decision from WF3, loads the job and its unsent applications, applies the outcome rules"
+    },
+    {
+      "id": "0b2f967c-44a6-490e-94d2-aeaae5f80e83",
+      "name": "Recovery rows",
+      "nodeIds": [
+        "4dd52611-d117-4249-b8f2-15e5fba1be1d",
+        "e40d9125-2bb8-428c-9d2e-e27e6bfa553a",
+        "fdca4b8c-c596-44fa-b19f-38569d7832bc"
+      ],
+      "description": "Every 15 min finds applications stuck in Sending or Pending and rebuilds their email data"
+    },
+    {
+      "id": "c9096f7c-d0fe-4a10-acd8-9ce043013b75",
+      "name": "Send mail, then announce",
+      "nodeIds": [
+        "b8ec9f93-6db4-47ad-ac34-60d32219a429",
+        "debb415e-50cf-4658-bc19-400b46916942",
+        "a60ab3b4-a76f-4b8b-a467-dde94210351c",
+        "9933fa40-4442-4e06-9862-522b0f9f9f47",
+        "5ee291a5-814e-4642-9c59-498db349878c",
+        "5f30c6f1-f4ae-48ec-a726-6c61cb2d9c7f",
+        "285b0c64-d8c7-4495-b726-5613b637d462",
+        "f465ac03-08a7-4e6c-8e0b-2b5fe37d39ca",
+        "ea8e00be-4d09-471c-b57a-2f0ebe35dbff",
+        "c12b5c6c-4127-427f-82d0-fadad8b4ddf8",
+        "f837b6f8-825f-4d17-825f-fa9a94a38a8d",
+        "b1d0a599-5811-438f-906c-053d57e4b8ab",
+        "c0727101-2e85-4477-bf7c-e2938b14f205",
+        "7424cbaf-09ac-4f17-ab5d-5b82bba216f5",
+        "590dfdff-0099-4158-adee-5ae9cd557b07",
+        "32a9e969-2e34-44c0-bce9-ff4375d9e68e",
+        "5d0859cf-596a-416f-a3ea-7257b5a73b2e",
+        "09e1e195-2188-460c-9cc4-96c2b1f1b8a6",
+        "a1b1f3c7-3875-4223-a62c-aed1911ed444",
+        "3cd1457a-349e-4680-9e92-89e0368baae3",
+        "7f28e900-663f-42bc-8ce2-2059b1a4edf8",
+        "cf3eeef0-8a8d-4236-986a-a2e44cfcd396",
+        "6e009e1d-5026-4903-9546-771e7fc1b8f2",
+        "ddaf9c4a-0f10-4da5-8f82-affa2ae08c89",
+        "2b7820d6-da3e-4d95-bb66-7fa7c2c47fd3"
+      ],
+      "description": "Per student: skip if already sent, mark Sending, LLM-worded email, send, mark Sent; afterwards announce approved drives on Telegram and Calendar."
+    }
+  ],
+  "id": "I7yBbf4ICYnyguxj",
+  "tags": []
+}

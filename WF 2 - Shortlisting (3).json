@@ -1,0 +1,764 @@
+{
+  "name": "WF 2 - Shortlisting",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "11519852-aa4e-4f21-936b-c596cb93c2bc",
+      "name": "JD Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 2038305121,
+          "cachedResultName": "Drives"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Drive_ID",
+              "lookupValue": "={{ $json.Drive_ID }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3658bfd-3e05-49ab-9361-0c046cde2b91",
+      "name": "Read Drive Details",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        304,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 519736783,
+          "cachedResultName": "Shortlist"
+        },
+        "options": {}
+      },
+      "id": "2fc0f376-1394-42ab-9957-18317e490802",
+      "name": "Read Shortlisted Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 213525117,
+          "cachedResultName": "Campus Placements"
+        },
+        "options": {}
+      },
+      "id": "27a4cdae-4907-4212-843f-78bb67bf5976",
+      "name": "Read Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        208
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step A: apply the hard rules and collect skills that need an AI check. No student is judged by AI.\nconst d = $('Read Drive Details').first().json;\nconst earlier = $('Read Shortlisted Sheet').all().map(i => i.json).filter(r => r.Student_ID);\nif (earlier.some(r => r.Drive_ID === d.Drive_ID)) {\n  return [{ json: { already_done: true, Drive_ID: d.Drive_ID, required_skills: [], candidate_skills: [] } }];\n}\nconst students = $input.all().map(i => i.json).filter(s => s.Student_ID);\nconst list = v => String(v === undefined || v === null ? '' : v).split(',').map(x => x.trim()).filter(Boolean);\nconst num = v => (v === undefined || v === null || String(v).trim() === '') ? null : Number(v);\nconst norm = s => String(s).toLowerCase().replace(/[^a-z0-9+#. ]/g, '').trim();\nconst branchKey = b => { const x = String(b || '').toLowerCase().replace(/[^a-z]/g, ''); return x === 'cs' ? 'cse' : x; };\nconst lpa = v => { const m = String(v === undefined || v === null ? '' : v).replace(/,/g, '').match(/[\\d.]+/); if (!m) return null; let n = Number(m[0]); if (n >= 1000) n = n / 100000; return n; };\n\nconst req = list(d.Skills_Required);\nconst branches = list(d.Departments).map(branchKey);\nconst minCgpa = num(d.Min_CGPA), maxBack = num(d.Max_Backlogs), driveCtc = lpa(d.CTC);\n\nconst candidates = new Set();\nstudents.forEach(s => {\n  const placed = String(s.Placed || '').toLowerCase() === 'yes';\n  if (branches.length && !branches.includes(branchKey(s.Department))) return;\n  if (minCgpa !== null && !(Number(s.CGPA) >= minCgpa)) return;\n  if (maxBack !== null && Number(s.Backlogs || 0) > maxBack) return;\n  if (placed) { const pc = lpa(s.Placed_CTC); if (driveCtc === null || pc === null || driveCtc < 1.5 * pc) return; }\n  const sk = list(s.Skills);\n  const normSk = sk.map(norm);\n  req.forEach(r => {\n    const n = norm(r);\n    if (!normSk.some(k => k === n || k.includes(n) || n.includes(k))) sk.forEach(x => { if (norm(x).length > 1) candidates.add(x); });\n  });\n});\nreturn [{ json: { already_done: false, Drive_ID: d.Drive_ID, required_skills: req, candidate_skills: Array.from(candidates).slice(0, 150) } }];"
+      },
+      "id": "90a862f9-4432-448f-be19-5972e68dda9e",
+      "name": "Check Hard Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.already_done }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50f6f37c-073a-44f8-b75e-989123b4fd63",
+      "name": "Already processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step B: final decision for EVERY student, using fixed rules. The AI only supplied skill synonyms.\nconst MIN_SKILL_MATCH = 0.2;   // at least 20% of required skills must match\nconst MAX_SHORTLIST = 0;       // 0 = no limit. If set (e.g. 40), the fairest students are picked first\n\nconst d = $('Read Drive Details').first().json;\nconst students = $('Read Students').all().map(i => i.json).filter(s => s.Student_ID);\nconst earlier = $('Read Shortlisted Sheet').all().map(i => i.json).filter(r => r.Student_ID);\nlet eq = {};\ntry { eq = ($('Find Equivalent Skills').first().json.output || {}).equivalents || {}; } catch (e) { eq = {}; }\n\nconst list = v => String(v === undefined || v === null ? '' : v).split(',').map(x => x.trim()).filter(Boolean);\nconst num = v => (v === undefined || v === null || String(v).trim() === '') ? null : Number(v);\nconst norm = s => String(s).toLowerCase().replace(/[^a-z0-9+#. ]/g, '').trim();\nconst branchKey = b => { const x = String(b || '').toLowerCase().replace(/[^a-z]/g, ''); return x === 'cs' ? 'cse' : x; };\nconst lpa = v => { const m = String(v === undefined || v === null ? '' : v).replace(/,/g, '').match(/[\\d.]+/); if (!m) return null; let n = Number(m[0]); if (n >= 1000) n = n / 100000; return n; };\n\nconst req = list(d.Skills_Required);\nconst branches = list(d.Departments).map(branchKey);\nconst branchLabels = list(d.Departments);\nconst minCgpa = num(d.Min_CGPA), maxBack = num(d.Max_Backlogs), driveCtc = lpa(d.CTC);\n\nconst timesShortlisted = {};\nearlier.forEach(r => { if (String(r.Result || 'Shortlisted') === 'Shortlisted') timesShortlisted[r.Student_ID] = (timesShortlisted[r.Student_ID] || 0) + 1; });\n\nconst evals = students.map(s => {\n  const dept = String(s.Department || '').trim();\n  const cgpa = Number(s.CGPA), back = Number(s.Backlogs || 0);\n  const placed = String(s.Placed || '').toLowerCase() === 'yes';\n  const placedCtc = lpa(s.Placed_CTC);\n  const fails = [];\n  if (branches.length && !branches.includes(branchKey(dept))) fails.push('Your branch (' + dept + ') is not among the eligible branches (' + branchLabels.join(', ') + ').');\n  if (minCgpa !== null && !(cgpa >= minCgpa)) fails.push('Your CGPA (' + cgpa + ') is below the minimum required (' + minCgpa + ').');\n  if (maxBack !== null && back > maxBack) fails.push('You have ' + back + ' backlog(s); this company allows at most ' + maxBack + '.');\n  if (placed && (driveCtc === null || placedCtc === null || driveCtc < 1.5 * placedCtc)) fails.push('You are already placed' + (placedCtc !== null ? ' (' + placedCtc + ' LPA)' : '') + '; students who are placed can apply only if the new package is at least 1.5 times the current one.');\n  const normSk = list(s.Skills).map(norm).filter(x => x.length > 1);\n  const matched = [], missing = [];\n  req.forEach(r => {\n    const n = norm(r);\n    const alts = (eq[r] || []).map(norm);\n    const hit = normSk.some(k => k === n || k.includes(n) || n.includes(k) || alts.includes(k));\n    if (hit) matched.push(r); else missing.push(r);\n  });\n  const score = req.length ? matched.length / req.length : 1;\n  if (req.length && score < MIN_SKILL_MATCH) fails.push('Your skills match only ' + Math.round(score * 100) + '% of the required skills. Missing: ' + missing.join(', ') + '.');\n  return { s, dept, cgpa, back, placed, fails, matched, missing, score };\n});\n\nconst eligible = evals.filter(e => e.fails.length === 0);\neligible.sort((a, b) => {\n  if (a.placed !== b.placed) return a.placed ? 1 : -1;\n  const ca = timesShortlisted[a.s.Student_ID] || 0, cb = timesShortlisted[b.s.Student_ID] || 0;\n  if (ca !== cb) return ca - cb;\n  if (b.score !== a.score) return b.score - a.score;\n  return b.cgpa - a.cgpa;\n});\nconst chosen = MAX_SHORTLIST > 0 ? eligible.slice(0, MAX_SHORTLIST) : eligible;\nconst rank = new Map(chosen.map((e, i) => [e.s.Student_ID, i + 1]));\nconst seatsFull = new Set(eligible.slice(chosen.length).map(e => e.s.Student_ID));\n\nlet summary = 'Drive ' + d.Drive_ID + ': ' + d.Company + ' - ' + d.Role + '\\n';\nsummary += 'Students checked: ' + students.length + '\\nEligible: ' + eligible.length + ' | Shortlisted: ' + chosen.length + ' | Not shortlisted: ' + (students.length - chosen.length) + '\\n';\nsummary += 'Last date to apply: ' + d.Deadline + (d.Deadline_Flag && d.Deadline_Flag !== 'OK' ? ' (' + d.Deadline_Flag + ')' : '') + '\\n\\n';\nif (chosen.length) {\n  summary += 'Top students:\\n';\n  chosen.slice(0, 10).forEach((e, i) => { summary += (i + 1) + '. ' + e.s.Student_Name + ' (' + e.dept + ', CGPA ' + e.cgpa + ', skills ' + Math.round(e.score * 100) + '%)\\n'; });\n  if (chosen.length > 10) summary += '...and ' + (chosen.length - 10) + ' more (see Shortlisted sheet)\\n';\n  summary += '\\nApprove this shortlist?';\n} else {\n  summary += 'No student is eligible, so nothing will be sent.';\n}\n\nconst rows = evals.map(e => {\n  const id = e.s.Student_ID;\n  const isIn = rank.has(id);\n  let reason;\n  if (isIn) {\n    const parts = ['Branch ' + e.dept + ' is eligible'];\n    if (minCgpa !== null) parts.push('CGPA ' + e.cgpa + ' (min ' + minCgpa + ')');\n    if (maxBack !== null) parts.push(e.back + ' backlog(s) (max ' + maxBack + ')');\n    if (e.placed) parts.push('already placed, but this package is at least 1.5x the current one');\n    if (req.length) parts.push('skills matched ' + Math.round(e.score * 100) + '%: ' + (e.matched.join(', ') || 'none'));\n    reason = parts.join('; ') + '.';\n  } else if (seatsFull.has(id)) {\n    reason = 'You meet the criteria, but only ' + MAX_SHORTLIST + ' seats could be shortlisted. Students with fewer earlier shortlists and stronger skill matches were prioritised.';\n  } else {\n    reason = e.fails.join(' ');\n  }\n  return { json: {\n    Drive_ID: d.Drive_ID, Company: d.Company, Role: d.Role,\n    Student_ID: id, Student_Name: e.s.Student_Name, Gmail: e.s.Gmail,\n    Result: isIn ? 'Shortlisted' : 'Not shortlisted',\n    Rank: isIn ? rank.get(id) : '',\n    Skill_Match_Percent: Math.round(e.score * 100),\n    Reason: reason,\n    Approval_Status: isIn ? 'Pending' : 'N/A',\n    Applied: isIn ? 'No' : 'N/A',\n    summary_text: summary, shortlisted_count: chosen.length\n  }};\n});\nrows.sort((a, b) => (a.json.Rank === '' ? 1e9 : a.json.Rank) - (b.json.Rank === '' ? 1e9 : b.json.Rank));\nreturn rows;"
+      },
+      "id": "2c884c9f-f209-41ab-b1cb-9f926dd6e306",
+      "name": "Shortlist Students",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1424,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 519736783,
+          "cachedResultName": "Shortlist"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Drive_ID": "={{ $json.Drive_ID }}",
+            "Company": "={{ $json.Company }}",
+            "Role": "={{ $json.Role }}",
+            "Student_ID": "={{ $json.Student_ID }}",
+            "Student_Name": "={{ $json.Student_Name }}",
+            "Gmail": "={{ $json.Gmail }}",
+            "Result": "={{ $json.Result }}",
+            "Rank": "={{ $json.Rank }}",
+            "Skill_Match_Percent": "={{ $json.Skill_Match_Percent }}",
+            "Reason": "={{ $json.Reason }}",
+            "Approval_Status": "={{ $json.Approval_Status }}",
+            "Applied": "={{ $json.Applied }}"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student_ID",
+              "displayName": "Student_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student_Name",
+              "displayName": "Student_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gmail",
+              "displayName": "Gmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Result",
+              "displayName": "Result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rank",
+              "displayName": "Rank",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Skill_Match_Percent",
+              "displayName": "Skill_Match_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Approval_Status",
+              "displayName": "Approval_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Applied",
+              "displayName": "Applied",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd673797-52e4-43ec-810c-ec3ef2b57880",
+      "name": "Save to Shortlisted sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Shortlist Students').first().json.shortlisted_count }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2456d361-a10f-4526-a210-191715715b5b",
+      "name": "Anyone shortlisted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 2038305121,
+          "cachedResultName": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Shortlist Students').first().json.Drive_ID }}",
+            "Status": "Pending approval"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7ca50402-02e1-452e-9753-f477948cba2a",
+      "name": "Set status Pending approval",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2592,
+        0
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7OfTCY1eMDuFTGpy",
+          "cachedResultName": "Workflow 3 - TPO Approval"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $('Shortlist Students').first().json.Drive_ID }}",
+            "summary_text": "={{ $('Shortlist Students').first().json.summary_text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary_text",
+              "displayName": "summary_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c9bb0d9f-7452-47b6-b7c4-2c17788bfbf6",
+      "name": "Ask TPO to approve",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 2038305121,
+          "cachedResultName": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Shortlist Students').first().json.Drive_ID }}",
+            "Status": "No eligible students"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e68345c3-811c-46c4-8b39-08d218018df6",
+      "name": "Set status No eligible students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2320,
+        464
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $('Shortlist Students').first().json.summary_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dae2ad28-ebe4-4cc2-86aa-1e7b4291b231",
+      "name": "Tell TPO nobody eligible",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2592,
+        464
+      ],
+      "webhookId": "a1bc6196-cb02-49a9-923c-787ff08b61ed",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "JD Input": {
+      "main": [
+        [
+          {
+            "node": "Read Drive Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Drive Details": {
+      "main": [
+        [
+          {
+            "node": "Read Shortlisted Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Shortlisted Sheet": {
+      "main": [
+        [
+          {
+            "node": "Read Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Students": {
+      "main": [
+        [
+          {
+            "node": "Check Hard Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Hard Rules": {
+      "main": [
+        [
+          {
+            "node": "Already processed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already processed?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Shortlist Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shortlist Students": {
+      "main": [
+        [
+          {
+            "node": "Save to Shortlisted sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Shortlisted sheet": {
+      "main": [
+        [
+          {
+            "node": "Anyone shortlisted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anyone shortlisted?": {
+      "main": [
+        [
+          {
+            "node": "Set status Pending approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set status No eligible students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set status Pending approval": {
+      "main": [
+        [
+          {
+            "node": "Ask TPO to approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set status No eligible students": {
+      "main": [
+        [
+          {
+            "node": "Tell TPO nobody eligible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bda112e6-54d4-4e9a-b02f-ecbc59d74c3d",
+  "meta": {
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [
+    {
+      "id": "c0fe9167-3fa8-4274-b376-a9b1efaacfe0",
+      "name": "Load drive and student data",
+      "nodeIds": [
+        "a3658bfd-3e05-49ab-9361-0c046cde2b91",
+        "2fc0f376-1394-42ab-9957-18317e490802",
+        "27a4cdae-4907-4212-843f-78bb67bf5976"
+      ],
+      "description": "Takes a Drive_ID, then reads that drive, earlier shortlists and all students from the sheet"
+    },
+    {
+      "id": "ee064109-1ff1-4afd-a92e-46f39ac55cbe",
+      "name": "Apply hard rules",
+      "nodeIds": [
+        "90a862f9-4432-448f-be19-5972e68dda9e",
+        "50f6f37c-073a-44f8-b75e-989123b4fd63"
+      ],
+      "description": "Applies branch, CGPA, backlog and placement rules; stops if the drive was already processed"
+    },
+    {
+      "id": "045074d2-1f8c-4462-9605-ab4458770ba7",
+      "name": "Decide and save results",
+      "nodeIds": [
+        "2c884c9f-f209-41ab-b1cb-9f926dd6e306",
+        "dd673797-52e4-43ec-810c-ec3ef2b57880",
+        "2456d361-a10f-4526-a210-191715715b5b"
+      ],
+      "description": "Judges every student with fixed rules and saves a result and reason for each"
+    },
+    {
+      "id": "e147cda6-eca2-4077-a4f8-50910ee78ad0",
+      "name": "Ask TPO to approve",
+      "nodeIds": [
+        "7ca50402-02e1-452e-9753-f477948cba2a",
+        "c9bb0d9f-7452-47b6-b7c4-2c17788bfbf6"
+      ],
+      "description": "Marks the drive Pending approval and sends approve/reject buttons to the TPO"
+    },
+    {
+      "id": "2d4b8368-7912-4485-8b95-2ffa8cc8fbfd",
+      "name": "Report nobody eligible",
+      "nodeIds": [
+        "e68345c3-811c-46c4-8b39-08d218018df6",
+        "dae2ad28-ebe4-4cc2-86aa-1e7b4291b231"
+      ],
+      "description": "Marks the drive as having no eligible students and informs the TPO"
+    }
+  ],
+  "id": "ErZfdFLIZklx4Hyh",
+  "tags": []
+}

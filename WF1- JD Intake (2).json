@@ -1,0 +1,1256 @@
+{
+  "name": "WF1- JD Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "readStatus": "unread"
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "id": "cd9e207b-17a9-4e67-a1fe-babd26a2c5c7",
+      "name": "Gmail Trigger - TPO Inbox",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        64
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "YOUR_GMAIL_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputText": "=From: {{ $json.from && $json.from.text ? $json.from.text : \"\" }}\nSubject: {{ $json.subject }}\n\n{{ ($json.text || $json.snippet || \"\").slice(0, 4000) }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "jd",
+              "description": "A company offering a job, internship or campus drive to students (a Job Description / recruitment invitation)."
+            },
+            {
+              "category": "selection_result",
+              "description": "A list of students who were selected / shortlisted / placed by a company."
+            },
+            {
+              "category": "bounce",
+              "description": "A delivery failure or mailer-daemon / undeliverable notification."
+            },
+            {
+              "category": "other",
+              "description": "Anything else that is none of the above."
+            }
+          ]
+        },
+        "options": {
+          "fallback": "discard"
+        }
+      },
+      "id": "2c1c8f6f-9da2-4be7-8ccd-4690580391a7",
+      "name": "Classify Email Type",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "a2d49c63-4271-407b-91c2-2e6a862031ed",
+      "name": "Classifier Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        480
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "YOUR_GEMINI_CREDENTIAL",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const t = $('Gmail Trigger - TPO Inbox').item;\nconst j = t.json;\nlet sender = '';\nif (j.from && j.from.text) sender = j.from.text;\nelse if (typeof j.from === 'string') sender = j.from;\nlet body = String(j.text || '').trim();\nif (!body && j.html) {\n  body = String(j.html).replace(/<[^>]*>/g, ' ').replace(/[ ]+/g, ' ').trim();\n}\nconst bin = t.binary || {};\nlet pdfKey = '';\nfor (const k of Object.keys(bin)) {\n  const b = bin[k] || {};\n  const mime = String(b.mimeType || '').toLowerCase();\n  const name = String(b.fileName || '').toLowerCase();\n  if (mime.includes('pdf') || name.endsWith('.pdf')) { pdfKey = k; break; }\n}\nreturn {\n  json: {\n    gmail_message_id: j.id,\n    sender: sender,\n    subject: j.subject || '',\n    body_text: body,\n    received_at: new Date(j.date || Date.now()).toISOString(),\n    has_pdf: pdfKey !== '',\n    pdf_key: pdfKey,\n  },\n  binary: t.binary,\n};"
+      },
+      "id": "ac3355c6-34b4-4706-8838-4ecd7a6c437e",
+      "name": "Prepare Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_pdf }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11f354ac-5bf4-4fd7-b39f-d26ae1b3554c",
+      "name": "Has PDF Attachment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1024,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "={{ $json.pdf_key }}",
+        "options": {}
+      },
+      "id": "bc60ec2a-abbf-4d26-9eec-c0ed36cad0b8",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        96
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const base = $('Prepare Email Data').item.json;\nlet pdf = '';\ntry {\n  const p = $('Extract PDF Text').item.json;\n  if (p && p.text) pdf = String(p.text).trim();\n} catch (e) {\n  pdf = '';\n}\nconst body = String(base.body_text || '').trim();\nconst LF = String.fromCharCode(10);\nconst parts = [];\nif (body) parts.push(body);\nif (pdf) parts.push(pdf);\nreturn {\n  json: {\n    gmail_message_id: base.gmail_message_id,\n    sender: base.sender,\n    subject: base.subject,\n    received_at: base.received_at,\n    body_chars: body.length,\n    pdf_chars: pdf.length,\n    jd_text: parts.join(LF + LF),\n    readable: pdf.length >= 100 || body.length >= 100,\n  },\n};"
+      },
+      "id": "5ebc42fb-093d-47fd-86ae-ec2616721818",
+      "name": "Combine Body and PDF Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.readable }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e25a2a0-5ed6-4e1c-9a86-57f3c9d26e2e",
+      "name": "JD Text Readable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1696,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "text": "=Sender: {{ $json.sender }}\nSubject: {{ $json.subject }}\n\n{{ $json.jd_text.slice(0, 15000) }}",
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"company\":{\"type\":[\"string\",\"null\"]},\"role\":{\"type\":[\"string\",\"null\"]},\"job_type\":{\"type\":[\"string\",\"null\"],\"enum\":[\"Full-time\",\"Internship\",\"Internship+PPO\",null]},\"ctc\":{\"type\":[\"string\",\"null\"],\"description\":\"CTC / stipend exactly as written\"},\"location\":{\"type\":[\"string\",\"null\"]},\"skills_required\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"departments\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"CSE\",\"CS\",\"AIML\",\"ECE\",\"EEE\",\"IT\"]}},\"batch\":{\"type\":[\"string\",\"null\"]},\"min_cgpa\":{\"type\":[\"number\",\"null\"]},\"min_percentage\":{\"type\":[\"number\",\"null\"]},\"max_backlogs\":{\"type\":[\"number\",\"null\"]},\"application_link\":{\"type\":[\"string\",\"null\"]},\"deadline_text\":{\"type\":[\"string\",\"null\"],\"description\":\"Application deadline exactly as written, or null\"}},\"required\":[\"company\",\"role\",\"job_type\",\"ctc\",\"location\",\"skills_required\",\"departments\",\"batch\",\"min_cgpa\",\"min_percentage\",\"max_backlogs\",\"application_link\",\"deadline_text\"]}",
+        "options": {
+          "systemPromptTemplate": "You extract structured data from a campus-recruitment Job Description. Never guess: if a value is not stated, use null (or an empty array for lists). Allowed department values are ONLY: CSE, CS, AIML, ECE, EEE, IT. If the JD says \"Computer Science\" or similar, include both CSE and CS. If it says \"all branches\" (or equivalent), include all six. job_type must be one of Full-time, Internship, Internship+PPO. Copy ctc and deadline_text exactly as written. min_cgpa, min_percentage and max_backlogs are numbers or null."
+        }
+      },
+      "id": "1f9ff178-f858-49e3-a809-109fec41071a",
+      "name": "Extract JD Details",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "a26003bc-34e9-4bd1-a1e2-dac60d7b7ec7",
+      "name": "Extractor Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        224
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "YOUR_GEMINI_CREDENTIAL",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "options": {}
+      },
+      "id": "3c02b44e-8a93-479c-ba32-df295790337e",
+      "name": "Read Drives Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1680,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== SETTINGS =====\nconst CGPA_DIVISOR = 9.5; // percentage / CGPA_DIVISOR = CGPA. Change here if needed.\nconst TZ = 'Asia/Kolkata';\nconst DEFAULT_DEADLINE_DAYS = 7;\nconst ALLOWED_DEPTS = ['CSE', 'CS', 'AIML', 'ECE', 'EEE', 'IT'];\n// ====================\n\nconst DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];\nconst MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];\n\nfunction istDate(d) { return new Date(d).toLocaleDateString('en-CA', { timeZone: TZ }); }\nfunction toUTC(s) { const p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }\nfunction fmt(d) { return d.toISOString().slice(0, 10); }\nfunction addDays(s, n) { const d = toUTC(s); d.setUTCDate(d.getUTCDate() + n); return fmt(d); }\nfunction pad(n) { return String(n).padStart(2, '0'); }\nfunction build(y, m, d) {\n  if (m < 1 || m > 12 || d < 1 || d > 31) return null;\n  const dt = new Date(Date.UTC(y, m - 1, d));\n  if (dt.getUTCMonth() !== m - 1) return null;\n  return y + '-' + pad(m) + '-' + pad(d);\n}\nfunction monthIdx(name) {\n  if (!name || name.length < 3) return -1;\n  return MONTHS.findIndex(function (x) { return name.startsWith(x); });\n}\nfunction withYear(recv, m, d, y) {\n  if (y) return build(y, m, d);\n  const ry = Number(recv.slice(0, 4));\n  let c = build(ry, m, d);\n  if (c && c < recv) c = build(ry + 1, m, d);\n  return c;\n}\n\nfunction parseDeadline(text, recv) {\n  if (!text) return null;\n  const t = String(text).toLowerCase().trim();\n  let m = t.match(/(20[0-9]{2})-([0-9]{1,2})-([0-9]{1,2})/);\n  if (m) return build(+m[1], +m[2], +m[3]);\n  m = t.match(/([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2,4})/);\n  if (m) { let yy = +m[3]; if (yy < 100) yy += 2000; return build(yy, +m[2], +m[1]); }\n  m = t.match(/([0-9]{1,2})(?:st|nd|rd|th)?[ ,-]*(?:of )?([a-z]{3,9})[ ,-]*([0-9]{4})?/);\n  if (m && monthIdx(m[2]) >= 0) return withYear(recv, monthIdx(m[2]) + 1, +m[1], m[3] ? +m[3] : 0);\n  m = t.match(/([a-z]{3,9})[ ,-]+([0-9]{1,2})(?:st|nd|rd|th)?(?:[ ,-]+([0-9]{4}))?/);\n  if (m && monthIdx(m[1]) >= 0) return withYear(recv, monthIdx(m[1]) + 1, +m[2], m[3] ? +m[3] : 0);\n  if (/today|tonight|eod/.test(t)) return recv;\n  if (/tomorrow/.test(t)) return addDays(recv, 1);\n  m = t.match(/in ([0-9]+) (day|days|week|weeks)/);\n  if (m) return addDays(recv, +m[1] * (m[2].startsWith('week') ? 7 : 1));\n  const di = DAYS.findIndex(function (x) { return t.includes(x); });\n  if (di >= 0) {\n    const dow = toUTC(recv).getUTCDay();\n    const mondayThis = addDays(recv, -((dow + 6) % 7));\n    const offset = (di + 6) % 7;\n    if (t.includes('next')) return addDays(mondayThis, 7 + offset);\n    let c = addDays(mondayThis, offset);\n    if (c < recv) c = addDays(c, 7);\n    return c;\n  }\n  return null;\n}\n\nfunction blank(v) { return v === null || v === undefined ? '' : v; }\nfunction toNum(v) { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isNaN(n) ? null : n; }\n\nconst rows = $('Read Drives Sheet').all().map(function (i) { return i.json; }).filter(function (r) { return r && r.Drive_ID; });\nconst extracted = $('Extract JD Details').all();\nconst emails = $('Combine Body and PDF Text').all().map(function (i) { return i.json; }).filter(function (j) { return j.readable; });\n\nconst out = [];\nfor (let i = 0; i < extracted.length; i++) {\n  const x = (extracted[i].json.output) || {};\n  const em = emails[i] || {};\n  const recv = istDate(em.received_at || new Date());\n\n  let deadline = parseDeadline(x.deadline_text, recv);\n  let flag = 'OK';\n  if (!deadline) {\n    deadline = addDays(recv, DEFAULT_DEADLINE_DAYS);\n    flag = 'Defaulted - please verify';\n  }\n\n  let cgpa = toNum(x.min_cgpa);\n  const pct = toNum(x.min_percentage);\n  if (cgpa === null && pct !== null) cgpa = Math.round((pct / CGPA_DIVISOR) * 100) / 100;\n\n  const depts = (Array.isArray(x.departments) ? x.departments : []).filter(function (d) { return ALLOWED_DEPTS.includes(d); });\n  const skills = Array.isArray(x.skills_required) ? x.skills_required : [];\n\n  out.push({\n    json: {\n      Drive_ID: 'D' + String(rows.length + i + 1).padStart(3, '0'),\n      Gmail_Message_ID: em.gmail_message_id,\n      Company: blank(x.company),\n      Role: blank(x.role),\n      Job_Type: blank(x.job_type),\n      CTC: blank(x.ctc),\n      Location: blank(x.location),\n      Skills_Required: skills.join(', '),\n      Departments: depts.join(', '),\n      Batch: blank(x.batch),\n      Min_CGPA: blank(cgpa),\n      Max_Backlogs: blank(toNum(x.max_backlogs)),\n      Application_Link: blank(x.application_link),\n      Deadline: deadline,\n      Deadline_Flag: flag,\n      Status: 'New - awaiting shortlist',\n      Version: 1,\n      Received_At: em.received_at,\n      JD_Text: em.jd_text,\n    },\n  });\n}\nreturn out;"
+      },
+      "id": "90342725-9246-4eaf-ab38-2551c54f64ca",
+      "name": "Clean and Normalise JD Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const norm = function (s) { return String(s === null || s === undefined ? '' : s).trim().toLowerCase(); };\nconst seen = $('Read Drives Sheet').all().map(function (i) { return Object.assign({}, i.json); }).filter(function (r) { return r && r.Drive_ID; });\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  const sameMsg = seen.find(function (x) { return norm(x.Gmail_Message_ID) !== '' && norm(x.Gmail_Message_ID) === norm(r.Gmail_Message_ID); });\n  if (sameMsg) { out.push({ json: Object.assign({}, r, { action: 'skip' }) }); continue; }\n  const sameDrive = norm(r.Company) === '' ? null : seen.find(function (x) { return norm(x.Company) === norm(r.Company) && norm(x.Role) === norm(r.Role); });\n  if (sameDrive) {\n    if (String(sameDrive.JD_Text || '').trim() === String(r.JD_Text || '').trim()) {\n      out.push({ json: Object.assign({}, r, { action: 'skip' }) });\n    } else {\n      const upd = Object.assign({}, r, {\n        action: 'update',\n        Drive_ID: sameDrive.Drive_ID,\n        Version: Number(sameDrive.Version || 1) + 1,\n        Status: 'Updated - needs re-approval',\n      });\n      Object.assign(sameDrive, upd);\n      out.push({ json: upd });\n    }\n    continue;\n  }\n  seen.push(Object.assign({}, r));\n  out.push({ json: Object.assign({}, r, { action: 'append' }) });\n}\nreturn out;"
+      },
+      "id": "31aebf3d-d5d5-4837-8856-a2917e6c4589",
+      "name": "Decide Save Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1856,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "append",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "New drive"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Updated JD"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "skip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Duplicate"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3302d15f-a4eb-463e-b4b5-865907e56c3a",
+      "name": "Route by Save Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2080,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Drive_ID": "={{ $json.Drive_ID }}",
+            "Gmail_Message_ID": "={{ $json.Gmail_Message_ID }}",
+            "Company": "={{ $json.Company }}",
+            "Role": "={{ $json.Role }}",
+            "Job_Type": "={{ $json.Job_Type }}",
+            "CTC": "={{ $json.CTC }}",
+            "Location": "={{ $json.Location }}",
+            "Skills_Required": "={{ $json.Skills_Required }}",
+            "Departments": "={{ $json.Departments }}",
+            "Batch": "={{ $json.Batch }}",
+            "Min_CGPA": "={{ $json.Min_CGPA }}",
+            "Max_Backlogs": "={{ $json.Max_Backlogs }}",
+            "Application_Link": "={{ $json.Application_Link }}",
+            "Deadline": "={{ $json.Deadline }}",
+            "Deadline_Flag": "={{ $json.Deadline_Flag }}",
+            "Status": "={{ $json.Status }}",
+            "Version": "={{ $json.Version }}",
+            "Received_At": "={{ $json.Received_At }}",
+            "JD_Text": "={{ $json.JD_Text }}"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gmail_Message_ID",
+              "displayName": "Gmail_Message_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job_Type",
+              "displayName": "Job_Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CTC",
+              "displayName": "CTC",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Skills_Required",
+              "displayName": "Skills_Required",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Departments",
+              "displayName": "Departments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Batch",
+              "displayName": "Batch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Min_CGPA",
+              "displayName": "Min_CGPA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Max_Backlogs",
+              "displayName": "Max_Backlogs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Application_Link",
+              "displayName": "Application_Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Deadline",
+              "displayName": "Deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Deadline_Flag",
+              "displayName": "Deadline_Flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Version",
+              "displayName": "Version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received_At",
+              "displayName": "Received_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "JD_Text",
+              "displayName": "JD_Text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "67553976-b16c-47ca-b341-2af473e29982",
+      "name": "Save New Drive Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2304,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "drive-id-assignment",
+              "name": "Drive_ID",
+              "value": "={{ $('Decide Save Action').item.json.Drive_ID }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a91885fb-e2af-4d31-b23f-9b82dcf54e8f",
+      "name": "Set Drive_ID for Handover",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2528,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ErZfdFLIZklx4Hyh",
+          "cachedResultName": "Workflow 2 - Shortlisting"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Drive_ID": "={{ $json.Drive_ID }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f730bbc8-53d5-4daf-9fad-d1bd91c02779",
+      "name": "Start Workflow 2 - Shortlisting",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2752,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Drive_ID": "={{ $json.Drive_ID }}",
+            "Gmail_Message_ID": "={{ $json.Gmail_Message_ID }}",
+            "Company": "={{ $json.Company }}",
+            "Role": "={{ $json.Role }}",
+            "Job_Type": "={{ $json.Job_Type }}",
+            "CTC": "={{ $json.CTC }}",
+            "Location": "={{ $json.Location }}",
+            "Skills_Required": "={{ $json.Skills_Required }}",
+            "Departments": "={{ $json.Departments }}",
+            "Batch": "={{ $json.Batch }}",
+            "Min_CGPA": "={{ $json.Min_CGPA }}",
+            "Max_Backlogs": "={{ $json.Max_Backlogs }}",
+            "Application_Link": "={{ $json.Application_Link }}",
+            "Deadline": "={{ $json.Deadline }}",
+            "Deadline_Flag": "={{ $json.Deadline_Flag }}",
+            "Status": "={{ $json.Status }}",
+            "Version": "={{ $json.Version }}",
+            "Received_At": "={{ $json.Received_At }}",
+            "JD_Text": "={{ $json.JD_Text }}"
+          },
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gmail_Message_ID",
+              "displayName": "Gmail_Message_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job_Type",
+              "displayName": "Job_Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CTC",
+              "displayName": "CTC",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Skills_Required",
+              "displayName": "Skills_Required",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Departments",
+              "displayName": "Departments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Batch",
+              "displayName": "Batch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Min_CGPA",
+              "displayName": "Min_CGPA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Max_Backlogs",
+              "displayName": "Max_Backlogs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Application_Link",
+              "displayName": "Application_Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Deadline",
+              "displayName": "Deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Deadline_Flag",
+              "displayName": "Deadline_Flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Version",
+              "displayName": "Version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Received_At",
+              "displayName": "Received_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "JD_Text",
+              "displayName": "JD_Text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "67754987-49d9-48bb-b86d-7b3bd1bd2ce0",
+      "name": "Update Existing Drive Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2304,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2f319df0-3a9f-4281-87f3-2b012c43e4d1",
+      "name": "Stop - Duplicate, No Changes",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=JD from {{ $json.sender }} could not be read, please check manually",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cc88a787-86bf-4a99-9bb9-7146c6a1f42f",
+      "name": "Telegram - JD Unreadable Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        64
+      ],
+      "webhookId": "852dd761-ebda-4a77-972d-861996a4403f",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "fc78d469-0c47-4097-bb99-5532a2a3f985",
+      "name": "Later: handle in another branch",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        912,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger - TPO Inbox": {
+      "main": [
+        [
+          {
+            "node": "Classify Email Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Email Type": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Later: handle in another branch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Later: handle in another branch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Later: handle in another branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Email Type",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email Data": {
+      "main": [
+        [
+          {
+            "node": "Has PDF Attachment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF Attachment?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Combine Body and PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Combine Body and PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Body and PDF Text": {
+      "main": [
+        [
+          {
+            "node": "JD Text Readable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JD Text Readable?": {
+      "main": [
+        [
+          {
+            "node": "Extract JD Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - JD Unreadable Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract JD Details": {
+      "main": [
+        [
+          {
+            "node": "Read Drives Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extractor Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract JD Details",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Drives Sheet": {
+      "main": [
+        [
+          {
+            "node": "Clean and Normalise JD Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean and Normalise JD Data": {
+      "main": [
+        [
+          {
+            "node": "Decide Save Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Save Action": {
+      "main": [
+        [
+          {
+            "node": "Route by Save Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Save Action": {
+      "main": [
+        [
+          {
+            "node": "Save New Drive Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Existing Drive Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop - Duplicate, No Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save New Drive Row": {
+      "main": [
+        [
+          {
+            "node": "Set Drive_ID for Handover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Drive_ID for Handover": {
+      "main": [
+        [
+          {
+            "node": "Start Workflow 2 - Shortlisting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Existing Drive Row": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a05f1ccf-ad38-42d0-af36-541c93680766",
+  "meta": {
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [
+    {
+      "id": "8080d13c-1c0b-4811-9b5e-37be68fdc9bf",
+      "name": "Classify email",
+      "nodeIds": [
+        "2c1c8f6f-9da2-4be7-8ccd-4690580391a7",
+        "a2d49c63-4271-407b-91c2-2e6a862031ed"
+      ],
+      "description": "Reads each new TPO email and labels it jd, selection_result, bounce or other; only jd continues"
+    },
+    {
+      "id": "81ddcf33-043d-46fb-8cb7-1e811fa3bceb",
+      "name": "Assemble JD text",
+      "nodeIds": [
+        "ac3355c6-34b4-4706-8838-4ecd7a6c437e",
+        "11f354ac-5bf4-4fd7-b39f-d26ae1b3554c",
+        "bc60ec2a-abbf-4d26-9eec-c0ed36cad0b8",
+        "5ebc42fb-093d-47fd-86ae-ec2616721818",
+        "5e25a2a0-5ed6-4e1c-9a86-57f3c9d26e2e"
+      ],
+      "description": "Merges email body with PDF text; checks that enough readable text exists"
+    },
+    {
+      "id": "98deb876-4ad7-4243-9ba6-4af61c55dfb9",
+      "name": "Extract and clean details",
+      "nodeIds": [
+        "1f9ff178-f858-49e3-a809-109fec41071a",
+        "a26003bc-34e9-4bd1-a1e2-dac60d7b7ec7",
+        "3c02b44e-8a93-479c-ba32-df295790337e",
+        "90342725-9246-4eaf-ab38-2551c54f64ca"
+      ],
+      "description": "AI pulls structured drive fields, then dates, CGPA, lists and Drive_ID are normalised"
+    },
+    {
+      "id": "9bac6209-1c58-4d24-b178-f701b1a17770",
+      "name": "Dedupe and save drive",
+      "nodeIds": [
+        "31aebf3d-d5d5-4837-8856-a2917e6c4589",
+        "3302d15f-a4eb-463e-b4b5-865907e56c3a",
+        "2f319df0-3a9f-4281-87f3-2b012c43e4d1",
+        "67553976-b16c-47ca-b341-2af473e29982",
+        "67754987-49d9-48bb-b86d-7b3bd1bd2ce0",
+        "a91885fb-e2af-4d31-b23f-9b82dcf54e8f",
+        "f730bbc8-53d5-4daf-9fad-d1bd91c02779"
+      ],
+      "description": "Skips duplicates, updates changed JDs or adds new rows, then hands the Drive_ID to Workflow 2"
+    }
+  ],
+  "id": "wmmwnzf909dR62ZE",
+  "tags": []
+}

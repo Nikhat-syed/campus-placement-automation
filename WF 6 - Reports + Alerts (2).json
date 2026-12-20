@@ -1,0 +1,629 @@
+{
+  "name": "WF 6 - Reports + Alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "0d461f9c-fc6b-463c-a9fa-cbfc989ee125",
+      "name": "Weekly",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rt-weekly",
+              "name": "report_type",
+              "value": "weekly",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5211ea5-c46b-4395-a2af-e12f1d179392",
+      "name": "Set Weekly",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Settings"
+        },
+        "options": {}
+      },
+      "id": "4bac6875-4192-4d0e-93dc-63d3826b1178",
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "options": {}
+      },
+      "id": "84bdd839-cab1-4d09-9c47-3b52b88ca63d",
+      "name": "Read Drives",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        192
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Shortlist"
+        },
+        "options": {}
+      },
+      "id": "62dd1adc-5b7c-42a4-a4d6-49e49c4376b5",
+      "name": "Read Shortlist",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        384
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "MessageLog"
+        },
+        "options": {}
+      },
+      "id": "3782af0a-17f4-453b-b75e-a5ca970c2a1d",
+      "name": "Read MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        576
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 213525117,
+          "cachedResultName": "Campus Placements"
+        },
+        "options": {}
+      },
+      "id": "37dd3260-dcc6-43b0-bbd7-e5ab4445cee5",
+      "name": "Read Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        768
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b08c88c2-1d77-4876-99b3-ca9027abee8d",
+      "name": "Receive from WF5",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a3f7a245-a899-4499-9ee0-aebd4d49fb74",
+      "name": "Monthly",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rt-monthly",
+              "name": "report_type",
+              "value": "monthly",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e8b6fd8-a21b-426b-ac8c-2321eebf8156",
+      "name": "Set Monthly",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        720
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "aeafa75d-2f6b-4dd6-9662-76fac41dd976",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst esc = (v) => String(v === undefined || v === null ? '' : v)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst wf = (j.workflow && j.workflow.name) || 'Unknown workflow';\nconst ex = j.execution || {};\nconst failedNode = ex.lastNodeExecuted || 'Unknown node';\nconst errMsg = (ex.error && ex.error.message) || 'Unknown error';\nconst ts = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) + ' IST';\nconst url = ex.url || 'N/A';\nconst NL = String.fromCharCode(10);\n\nconst text = '<b>Workflow failed</b>' + NL\n  + 'Workflow: ' + esc(wf) + NL\n  + 'Failed node: ' + esc(failedNode) + NL\n  + 'Error: ' + esc(errMsg) + NL\n  + 'Time: ' + esc(ts) + NL\n  + 'Execution: ' + esc(url);\n\nreturn [{ json: { text } }];"
+      },
+      "id": "732047c4-31be-41ee-95cf-66e5e61ecf1c",
+      "name": "Build Alert Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "2af225ea-eaa9-486f-833c-20ca4b7865f6",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        992
+      ],
+      "webhookId": "54c76f68-563c-4f1d-9e37-210a1d2b0824",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Reminder\nWorkflows 1 to 5 must set **Error Workflow = \"Workflow 6 - Reports + Alerts\"** (Workflow Settings > Error workflow), otherwise failures will not trigger the Telegram alert in Flow B.",
+        "width": 420,
+        "color": 3
+      },
+      "id": "9b9f6747-c23e-4e79-8508-4ff322a50542",
+      "name": "Error Workflow Reminder",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        432,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 5
+      },
+      "id": "5d149757-009c-4231-b958-ce681046b856",
+      "name": "Merge Sheet Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        720,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Plain JavaScript stats - no AI\nconst rows = (name) => {\n  try {\n    return $(name).all().map((i) => {\n      const o = {};\n      Object.keys(i.json || {}).forEach((k) => { o[k.toLowerCase()] = i.json[k]; });\n      if (o.job_id === undefined && o.drive_id !== undefined) o.job_id = o.drive_id;\n      return o;\n    }).filter((j) => Object.keys(j).some((k) => k !== 'row_number' && j[k] !== '' && j[k] !== undefined && j[k] !== null));\n  } catch (e) {\n    return [];\n  }\n};\n\nlet reportType = 'monthly';\ntry {\n  $('Set Weekly').first();\n  reportType = 'weekly';\n} catch (e) {\n  reportType = 'monthly';\n}\n\nconst settingsRows = rows('Read Settings');\nconst drives = rows('Read Drives');\nconst shortlist = rows('Read Shortlist');\nconst students = rows('Read Students');\n\nconst settings = {};\nsettingsRows.forEach((r) => { settings[String(r.key || '').trim()] = r.value; });\n\nconst now = new Date();\nlet start;\nlet end;\nif (reportType === 'weekly') {\n  end = now;\n  start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);\n} else {\n  start = new Date(now.getFullYear(), now.getMonth() - 1, 1);\n  end = new Date(now.getFullYear(), now.getMonth(), 1);\n}\n\nconst fmt = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\nconst periodLabel = reportType === 'weekly'\n  ? fmt(start) + ' to ' + fmt(end)\n  : fmt(start) + ' to ' + fmt(new Date(end.getTime() - 24 * 60 * 60 * 1000));\n\nconst norm = (v) => String(v === undefined || v === null ? '' : v).trim().toLowerCase();\nconst isYes = (v) => ['yes', 'true', '1', 'y'].includes(norm(v));\nconst isShortlisted = (v) => norm(v) === 'shortlisted';\n\n// Drives\nconst closedDrives = drives.filter((d) => norm(d.status).startsWith('closed'));\nconst openDrives = drives.filter((d) => !norm(d.status).startsWith('closed'));\n\n// Per drive\nconst perDrive = drives.map((d) => {\n  const rowsForDrive = shortlist.filter((s) => String(s.job_id) === String(d.job_id));\n  const shortlisted = rowsForDrive.filter((s) => isShortlisted(s.result));\n  return {\n    job_id: d.job_id,\n    company: d.company,\n    role: d.role,\n    status: d.status,\n    shortlisted: shortlisted.length,\n    approved: shortlisted.filter((s) => norm(s.approval_status) === 'approved').length,\n    rejected: shortlisted.filter((s) => norm(s.approval_status) === 'rejected').length,\n    applied: shortlisted.filter((s) => isYes(s.applied)).length,\n    not_applied: shortlisted.filter((s) => !isYes(s.applied)).length,\n  };\n});\n\n// Mail status is stored on the Shortlist tab (Mail_Status column written by Workflow 4)\nconst mails = {\n  sent: shortlist.filter((m) => norm(m.mail_status) === 'sent').length,\n  pending: shortlist.filter((m) => norm(m.mail_status) === 'sending' || norm(m.mail_status) === 'pending').length,\n  failed: shortlist.filter((m) => norm(m.mail_status) === 'failed').length,\n};\n\n// Deadlines within next 7 days\nconst horizon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);\nconst upcoming = drives\n  .filter((d) => {\n    if (!d.deadline) return false;\n    const t = new Date(d.deadline);\n    return !isNaN(t.getTime()) && t >= now && t <= horizon;\n  })\n  .map((d) => ({ job_id: d.job_id, company: d.company, role: d.role, deadline: d.deadline, status: d.status }));\n\nreturn [{\n  json: {\n    report_type: reportType,\n    report_date: fmt(now),\n    period_label: periodLabel,\n    to: settings.tpo_email || '',\n    summary: {\n      total_students: students.length,\n      drives_total: drives.length,\n      drives_opened: openDrives.length,\n      drives_closed: closedDrives.length,\n      drives_currently_open: openDrives.length,\n      mails_sent: mails.sent,\n      mails_pending: mails.pending,\n      mails_failed: mails.failed,\n      deadlines_next_7_days: upcoming.length,\n    },\n    per_drive: perDrive,\n    upcoming_deadlines: upcoming,\n  },\n}];"
+      },
+      "id": "b3cb1505-0c00-45c8-891e-af966d85b04e",
+      "name": "Compute Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        560
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst esc = (v) => String(v === undefined || v === null ? '' : v)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst title = d.report_type === 'weekly' ? 'Weekly Placement Report' : 'Monthly Placement Report';\nconst th = 'style=\"border:1px solid #ccc;padding:6px 10px;background:#f2f2f2;text-align:left\"';\nconst td = 'style=\"border:1px solid #ccc;padding:6px 10px\"';\nconst s = d.summary;\n\nconst summaryRows = [\n  ['Period', d.period_label],\n  ['Total students', s.total_students],\n  ['Drives opened', s.drives_opened],\n  ['Drives closed', s.drives_closed],\n  ['Drives currently open', s.drives_currently_open],\n  ['Mails sent', s.mails_sent],\n  ['Mails pending', s.mails_pending],\n  ['Mails failed', s.mails_failed],\n  ['Deadlines in next 7 days', s.deadlines_next_7_days],\n];\nlet summaryHtml = '<table style=\"border-collapse:collapse\"><tr><th ' + th + '>Metric</th><th ' + th + '>Value</th></tr>';\nsummaryRows.forEach((r) => {\n  summaryHtml += '<tr><td ' + td + '>' + esc(r[0]) + '</td><td ' + td + '>' + esc(r[1]) + '</td></tr>';\n});\nsummaryHtml += '</table>';\n\nlet driveHtml = '<table style=\"border-collapse:collapse\"><tr>';\n['Job ID', 'Company', 'Role', 'Status', 'Shortlisted', 'Approved', 'Rejected', 'Applied', 'Not applied'].forEach((h) => {\n  driveHtml += '<th ' + th + '>' + h + '</th>';\n});\ndriveHtml += '</tr>';\nif (d.per_drive.length === 0) {\n  driveHtml += '<tr><td ' + td + ' colspan=\"9\">No drives found</td></tr>';\n}\nd.per_drive.forEach((p) => {\n  driveHtml += '<tr>' + [p.job_id, p.company, p.role, p.status, p.shortlisted, p.approved, p.rejected, p.applied, p.not_applied]\n    .map((v) => '<td ' + td + '>' + esc(v) + '</td>').join('') + '</tr>';\n});\ndriveHtml += '</table>';\n\nlet upcomingHtml = '';\nif (d.upcoming_deadlines.length > 0) {\n  upcomingHtml = '<h3>Deadlines in the next 7 days</h3><ul>';\n  d.upcoming_deadlines.forEach((u) => {\n    upcomingHtml += '<li>' + esc(u.company) + ' - ' + esc(u.role) + ' (' + esc(u.deadline) + ')</li>';\n  });\n  upcomingHtml += '</ul>';\n}\n\nconst html = '<div style=\"font-family:Arial,sans-serif\">'\n  + '<h2>' + title + '</h2>'\n  + '<h3>Summary</h3>' + summaryHtml\n  + '<h3>Per-drive breakdown</h3>' + driveHtml\n  + upcomingHtml\n  + '</div>';\n\nreturn [{\n  json: {\n    to: d.to,\n    subject: 'Placement ' + d.report_type + ' report - ' + d.report_date,\n    html,\n  },\n}];"
+      },
+      "id": "73b98c60-418d-4475-9c13-5d8178c98b77",
+      "name": "Build HTML Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        560
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "407da5c1-a3e1-43b0-b019-57729c8bd8ba",
+      "name": "Send Report Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        384
+      ],
+      "webhookId": "5758553a-4b06-4138-bbf2-24ee63f6b072",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "YOUR_GMAIL_ACCOUNT"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Weekly": {
+      "main": [
+        [
+          {
+            "node": "Set Weekly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Weekly": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Drives",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Shortlist",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read MessageLog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
+      "main": [
+        [
+          {
+            "node": "Merge Sheet Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Drives": {
+      "main": [
+        [
+          {
+            "node": "Merge Sheet Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Read Shortlist": {
+      "main": [
+        [
+          {
+            "node": "Merge Sheet Data",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Read MessageLog": {
+      "main": [
+        [
+          {
+            "node": "Merge Sheet Data",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Read Students": {
+      "main": [
+        [
+          {
+            "node": "Merge Sheet Data",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Receive from WF5": {
+      "main": [
+        [
+          {
+            "node": "Set Weekly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly": {
+      "main": [
+        [
+          {
+            "node": "Set Monthly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Monthly": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Drives",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Shortlist",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read MessageLog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Alert Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert Message": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Sheet Data": {
+      "main": [
+        [
+          {
+            "node": "Compute Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Stats": {
+      "main": [
+        [
+          {
+            "node": "Build HTML Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Email": {
+      "main": [
+        [
+          {
+            "node": "Send Report Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "51dea99c-0a11-47a0-a8bd-5d5117b8f3de",
+  "meta": {
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [
+    {
+      "id": "4efc03e0-8ab9-4efb-b346-8b9763c84197",
+      "name": "Build report",
+      "nodeIds": [
+        "5d149757-009c-4231-b958-ce681046b856",
+        "b3cb1505-0c00-45c8-891e-af966d85b04e",
+        "73b98c60-418d-4475-9c13-5d8178c98b77"
+      ],
+      "description": "Combines all sheet tabs, computes period stats with plain code, and renders the HTML report"
+    }
+  ],
+  "id": "q5fwFo4T7cLlzhPP",
+  "tags": []
+}

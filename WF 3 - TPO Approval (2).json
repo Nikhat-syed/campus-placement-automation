@@ -1,0 +1,1202 @@
+{
+  "name": "WF 3 - TPO Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "job_id"
+            },
+            {
+              "name": "summary_text"
+            }
+          ]
+        }
+      },
+      "id": "0f3e26a7-1e2c-4762-a79d-157f8c52446e",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Drive_ID",
+              "lookupValue": "={{ $json.job_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "de834eb3-558a-4753-868a-62d9b3dbaeea",
+      "name": "Get Drive",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        272,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Execute Workflow Trigger').item.json.job_id }}",
+            "Status": "Pending Approval"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a9bee885-b3b5-4ae0-b034-87b5dfc53598",
+      "name": "Set Pending Approval",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $('Execute Workflow Trigger').item.json.summary_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve",
+                    "additionalFields": {
+                      "callback_data": "=A|{{ $('Execute Workflow Trigger').item.json.job_id }}"
+                    }
+                  },
+                  {
+                    "text": "Reject",
+                    "additionalFields": {
+                      "callback_data": "=R|{{ $('Execute Workflow Trigger').item.json.job_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9ebdb10f-eebe-410a-b08a-8a92ccdf4438",
+      "name": "Send Shortlist to TPO",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        128
+      ],
+      "webhookId": "cc54732e-884f-4a02-9105-873243ee99e4",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "0757b4b6-4657-4673-823f-c81da5c18087",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        528
+      ],
+      "webhookId": "71d29fa2-7d71-469c-9743-994e781162cd",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cq = $input.first().json.callback_query;\nconst parts = String(cq.data || '').split('|');\nreturn [{ json: {\n  action: parts[0],\n  job_id: parts[1] || '',\n  reason_code: parts[2] || '',\n  from_id: cq.from.id,\n  chat_id: cq.message.chat.id,\n  message_id: cq.message.message_id,\n  query_id: cq.id,\n} }];"
+      },
+      "id": "13fef53e-48d7-4f90-b4b8-c4d93af75f53",
+      "name": "Parse Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ String($('Parse Callback').item.json.from_id) }}",
+              "rightValue": "YOUR_TELEGRAM_CHAT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7812bebc-459c-4461-9a27-6f2fa8583598",
+      "name": "Is TPO",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Drive_ID",
+              "lookupValue": "={{ $('Parse Callback').item.json.job_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "97fb50eb-ed08-4a64-a65d-78d53740b509",
+      "name": "Get Drive for Tap",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        944,
+        640
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "Pending Approval",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6d243cc-57fa-48e5-b726-2e85faa10683",
+      "name": "Is Pending Approval",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        752,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Parse Callback').item.json.action }}",
+                    "rightValue": "A",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "A"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Parse Callback').item.json.action }}",
+                    "rightValue": "R",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "R"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Parse Callback').item.json.action }}",
+                    "rightValue": "RR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "RR"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9c437a30-576f-48ee-88fd-cea0f26ca7de",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        976,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Parse Callback').item.json.job_id }}",
+            "Status": "Approved"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2cb92a4-5857-455b-94b8-6ffad42bb8a8",
+      "name": "Set Approved",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1248,
+        352
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Callback').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Callback').item.json.message_id }}",
+        "text": "Approved. Students will be notified.",
+        "additionalFields": {}
+      },
+      "id": "ccce7af8-fa30-4031-a8a9-9b30ec3aafa1",
+      "name": "Edit Message Approved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1472,
+        352
+      ],
+      "webhookId": "8a084064-49fe-4e76-a4ac-7fad49f0f714",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "I7yBbf4ICYnyguxj",
+          "cachedResultName": "Workflow 4 - Notify + Calendar + Recovery"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $('Parse Callback').item.json.job_id }}",
+            "decision": "Approved",
+            "tpo_reason": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tpo_reason",
+              "displayName": "tpo_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "30c81be9-b662-410c-a00a-564a7d367d6a",
+      "name": "Run Workflow 4 (Approved)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1696,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.query_id }}",
+        "additionalFields": {}
+      },
+      "id": "0313d6dd-714e-46b5-8cad-c4596358aec7",
+      "name": "Answer Callback (Approve)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        352
+      ],
+      "webhookId": "7de4ac67-3d09-4477-8a58-1483bea91b0d",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Callback').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Callback').item.json.message_id }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "Select the reason for rejection:",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Low CTC",
+                    "additionalFields": {
+                      "callback_data": "=RR|{{ $('Parse Callback').item.json.job_id }}|LOWCTC"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Criteria not met",
+                    "additionalFields": {
+                      "callback_data": "=RR|{{ $('Parse Callback').item.json.job_id }}|CRITERIA"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Company not suitable",
+                    "additionalFields": {
+                      "callback_data": "=RR|{{ $('Parse Callback').item.json.job_id }}|COMPANY"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Other",
+                    "additionalFields": {
+                      "callback_data": "=RR|{{ $('Parse Callback').item.json.job_id }}|OTHER"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "820670f1-de2e-4eda-9061-ae0b359e77ff",
+      "name": "Show Reason Buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        544
+      ],
+      "webhookId": "237e9922-5d2d-4893-acb3-2c7e7397a75f",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.query_id }}",
+        "additionalFields": {}
+      },
+      "id": "c1047970-6839-4000-8da1-95115223eb06",
+      "name": "Answer Callback (Reject)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1472,
+        544
+      ],
+      "webhookId": "521a36f3-82ef-443c-b7ec-b5067f21f883",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Parse Callback').first().json;\nconst map = {\n  LOWCTC: 'Low CTC',\n  CRITERIA: 'Criteria not met',\n  COMPANY: 'Company not suitable',\n  OTHER: 'Other',\n};\nreturn [{ json: { ...p, reason_text: map[p.reason_code] || 'Other' } }];"
+      },
+      "id": "083caa45-31cc-4b5f-8129-c147ebd9ea8d",
+      "name": "Map Reason",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Placement Data spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Drives"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Drive_ID"
+          ],
+          "value": {
+            "Drive_ID": "={{ $('Parse Callback').item.json.job_id }}",
+            "Status": "Rejected"
+          },
+          "schema": [
+            {
+              "id": "Drive_ID",
+              "displayName": "Drive_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fae0f81d-eb12-48d8-89b2-949c7507c2e7",
+      "name": "Set Rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1472,
+        736
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Callback').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Callback').item.json.message_id }}",
+        "text": "=Rejected - {{ $('Map Reason').item.json.reason_text }}. Students will be notified.",
+        "additionalFields": {}
+      },
+      "id": "87ff264b-8b98-4886-bf48-2078593d8105",
+      "name": "Edit Message Rejected",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1696,
+        736
+      ],
+      "webhookId": "81f3e597-55b8-42b0-acf1-81dcf8d044e1",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "I7yBbf4ICYnyguxj",
+          "cachedResultName": "Workflow 4 - Notify + Calendar + Recovery"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $('Parse Callback').item.json.job_id }}",
+            "decision": "Rejected",
+            "tpo_reason": "={{ $('Map Reason').item.json.reason_text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tpo_reason",
+              "displayName": "tpo_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e54a619e-9e19-479a-af75-4736be2d96ff",
+      "name": "Run Workflow 4 (Rejected)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1920,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.query_id }}",
+        "additionalFields": {}
+      },
+      "id": "b0d1c2cb-595a-4b38-8871-57f77366cccb",
+      "name": "Answer Callback (Reason)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2144,
+        736
+      ],
+      "webhookId": "fbaa4784-7522-40de-89be-a8d74d46d13d",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.query_id }}",
+        "additionalFields": {
+          "text": "Already decided"
+        }
+      },
+      "id": "579f5e30-4222-4fa6-bc6c-fd6ab7f862fc",
+      "name": "Answer Already Decided",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        624
+      ],
+      "webhookId": "5bf59176-c9e6-4fbc-8580-c30fd37a4164",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.query_id }}",
+        "additionalFields": {
+          "show_alert": true,
+          "text": "You are not authorized"
+        }
+      },
+      "id": "0daab0a0-ce9f-4dd8-8758-208239024f8c",
+      "name": "Answer Not Authorized",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        944,
+        832
+      ],
+      "webhookId": "6d802e2b-6863-4eca-98ab-c1aecdaa7198",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "YOUR_TELEGRAM_ACCOUNT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "TPO is the only manual step. Telegram Trigger needs the workflow Active.",
+        "color": 4
+      },
+      "id": "c749c257-fd4c-40ad-b15b-1d8ac87758c4",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        1024
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Drive": {
+      "main": [
+        [
+          {
+            "node": "Set Pending Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Pending Approval": {
+      "main": [
+        [
+          {
+            "node": "Send Shortlist to TPO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Callback": {
+      "main": [
+        [
+          {
+            "node": "Is TPO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is TPO": {
+      "main": [
+        [
+          {
+            "node": "Get Drive for Tap",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Not Authorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Drive for Tap": {
+      "main": [
+        [
+          {
+            "node": "Is Pending Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Pending Approval": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Already Decided",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "Set Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Reason Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Approved": {
+      "main": [
+        [
+          {
+            "node": "Edit Message Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Message Approved": {
+      "main": [
+        [
+          {
+            "node": "Run Workflow 4 (Approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Workflow 4 (Approved)": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback (Approve)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Reason Buttons": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback (Reject)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Reason": {
+      "main": [
+        [
+          {
+            "node": "Set Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Rejected": {
+      "main": [
+        [
+          {
+            "node": "Edit Message Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Message Rejected": {
+      "main": [
+        [
+          {
+            "node": "Run Workflow 4 (Rejected)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Workflow 4 (Rejected)": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback (Reason)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "efa03f6a-b3ae-462a-91e6-3ed7b3538b07",
+  "meta": {
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [
+    {
+      "id": "bd7d56de-c5e9-4252-ae9f-3bd073cac13f",
+      "name": "Send shortlist to TPO",
+      "nodeIds": [
+        "de834eb3-558a-4753-868a-62d9b3dbaeea",
+        "a9bee885-b3b5-4ae0-b034-87b5dfc53598",
+        "9ebdb10f-eebe-410a-b08a-8a92ccdf4438"
+      ],
+      "description": "Runs when called with a job_id; marks the drive Pending Approval and sends the shortlist with Approve/Reject buttons."
+    },
+    {
+      "id": "09192fd1-a3c4-4a64-a102-7a35695d783c",
+      "name": "Validate TPO tap",
+      "nodeIds": [
+        "13fef53e-48d7-4f90-b4b8-c4d93af75f53",
+        "7812bebc-459c-4461-9a27-6f2fa8583598",
+        "0daab0a0-ce9f-4dd8-8758-208239024f8c",
+        "97fb50eb-ed08-4a64-a65d-78d53740b509"
+      ],
+      "description": "Parses the button tap, blocks anyone but the TPO, then loads the drive row."
+    },
+    {
+      "id": "e5de05e2-ba9e-4632-b8e4-a97a52b15f93",
+      "name": "Approve drive",
+      "nodeIds": [
+        "c2cb92a4-5857-455b-94b8-6ffad42bb8a8",
+        "ccce7af8-fa30-4031-a8a9-9b30ec3aafa1",
+        "30c81be9-b662-410c-a00a-564a7d367d6a",
+        "0313d6dd-714e-46b5-8cad-c4596358aec7"
+      ],
+      "description": "Saves the approval, updates the chat message and hands over to the student notification workflow."
+    },
+    {
+      "id": "1f86a634-d974-48e1-a7f5-5789567e9c73",
+      "name": "Ask rejection reason",
+      "nodeIds": [
+        "820670f1-de2e-4eda-9061-ae0b359e77ff",
+        "c1047970-6839-4000-8da1-95115223eb06"
+      ],
+      "description": "Swaps the buttons for reason options; nothing is saved until a reason is tapped."
+    },
+    {
+      "id": "e80e8c08-5260-4439-8a1c-f3638398fb9b",
+      "name": "Record rejection",
+      "nodeIds": [
+        "083caa45-31cc-4b5f-8129-c147ebd9ea8d",
+        "fae0f81d-eb12-48d8-89b2-949c7507c2e7",
+        "87ff264b-8b98-4886-bf48-2078593d8105",
+        "e54a619e-9e19-479a-af75-4736be2d96ff",
+        "b0d1c2cb-595a-4b38-8871-57f77366cccb"
+      ],
+      "description": "Saves the rejection with its reason, updates the chat message and triggers student notifications."
+    }
+  ],
+  "id": "7OfTCY1eMDuFTGpy",
+  "tags": []
+}
